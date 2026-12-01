@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pulsodata:
+    name: Genera datos, ejecuta el pipeline, lint y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Generar datos reproducibles (semilla 42)
+        run: python scripts/generar_datos.py
+
+      - name: Ejecutar el pipeline medallion
+        run: python -m app.pipeline.runner
+
+      - name: Lint (ruff)
+        run: ruff check app scripts tests
+
+      - name: Pruebas (pytest)
+        run: pytest -q
