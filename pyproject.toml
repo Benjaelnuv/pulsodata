@@ -1,0 +1,19 @@
+[project]
+name = "pulsodata"
+version = "1.0.0"
+description = "Plataforma de ingeniería de datos, calidad y customer analytics omnicanal (Python, DuckDB, FastAPI)"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Benjamín Bustos" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

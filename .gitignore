@@ -1,0 +1,17 @@
+# Datos generados y bases DuckDB (se regeneran con scripts/generar_datos.py)
+data/*.duckdb
+data/*.duckdb.wal
+data/*.duckdb*
+data/raw/
+# Python y herramientas
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+# Artefactos de entrega
+*.bundle
+dist/
+build/
