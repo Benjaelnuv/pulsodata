@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PulsoData · Panel de calidad y clientes</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root { --bg:#f4f6fb; --card:#fff; --texto:#1d2433; --suave:#6b7385; --acento:#2563eb; --ok:#15803d; --alerta:#b45309; --error:#b91c1c; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--texto); }
+    header { background:#0f172a; color:#fff; padding:18px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+    header h1 { margin:0; font-size:20px; }
+    header small { color:#cbd5e1; }
+    main { padding:20px 24px; max-width:1280px; margin:0 auto; }
+    .filtros { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:16px; }
+    .filtros label { font-size:12px; color:var(--suave); display:flex; flex-direction:column; gap:4px; }
+    select, input, button { font:inherit; padding:7px 10px; border:1px solid #cfd6e4; border-radius:8px; background:#fff; }
+    button { background:var(--acento); color:#fff; border:none; cursor:pointer; }
+    button.secundario { background:#e2e8f0; color:var(--texto); }
+    .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px; }
+    .kpi, .card { background:var(--card); border-radius:12px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+    .kpi .valor { font-size:22px; font-weight:700; margin-top:4px; }
+    .kpi .etiqueta { font-size:12px; color:var(--suave); text-transform:uppercase; letter-spacing:.04em; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:14px; margin-bottom:16px; }
+    .card h2 { font-size:15px; margin:0 0 10px; }
+    .card canvas { max-height:260px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #e5e9f2; }
+    th { color:var(--suave); font-weight:600; }
+    td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+    .sev-alta { color:var(--error); font-weight:600; }
+    .sev-media { color:var(--alerta); font-weight:600; }
+    .pag { display:flex; gap:8px; align-items:center; margin-top:8px; font-size:13px; color:var(--suave); }
+    .estado { font-size:13px; color:var(--suave); margin:8px 0; min-height:18px; }
+    .error { color:var(--error); }
+    .vacio { color:var(--suave); font-size:13px; padding:12px 0; }
+    @media (max-width: 640px) { main { padding:12px; } }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PulsoData</h1>
+    <small id="lote">Cargando lote…</small>
+  </div>
+  <div>
+    <button id="btn-csv" class="secundario">Descargar reporte CSV</button>
+  </div>
+</header>
+
+<main>
+  <div class="filtros">
+    <label>Desde <input type="date" id="desde"></label>
+    <label>Hasta <input type="date" id="hasta"></label>
+    <label>Canal
+      <select id="canal">
+        <option value="">Todos</option>
+        {% for c in canales %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <button id="aplicar">Aplicar</button>
+  </div>
+  <div id="estado" class="estado"></div>
+
+  <section class="kpis">
+    <div class="kpi"><div class="etiqueta">Ingresos</div><div class="valor" id="kpi-ingresos">–</div></div>
+    <div class="kpi"><div class="etiqueta">Transacciones</div><div class="valor" id="kpi-transacciones">–</div></div>
+    <div class="kpi"><div class="etiqueta">Ticket promedio</div><div class="valor" id="kpi-ticket">–</div></div>
+    <div class="kpi"><div class="etiqueta">Clientes únicos</div><div class="valor" id="kpi-clientes">–</div></div>
+    <div class="kpi"><div class="etiqueta">Calidad global</div><div class="valor" id="kpi-calidad">–</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><h2>Ingresos por canal</h2><canvas id="grafico-canal"></canvas></div>
+    <div class="card"><h2>Ingresos diarios</h2><canvas id="grafico-serie"></canvas></div>
+    <div class="card"><h2>Calidad por dimensión (% válido)</h2><canvas id="grafico-calidad"></canvas></div>
+    <div class="card"><h2>Distribución RFM</h2><canvas id="grafico-rfm"></canvas></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Omnicanalidad</h2>
+      <table id="tabla-omni"><thead><tr><th>Canales usados</th><th class="num">Clientes</th><th class="num">Ticket</th><th class="num">Lift vs monocanal</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Alertas de anomalías (|z| ≥ 2)</h2>
+      <table id="tabla-alertas"><thead><tr><th>Fecha</th><th>Canal</th><th>Dirección</th><th class="num">z</th><th>Severidad</th></tr></thead><tbody></tbody></table>
+      <div class="vacio" id="alertas-vacias" hidden>Sin alertas en el período.</div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-bottom:16px">
+    <h2>Cohortes de retención (mes relativo)</h2>
+    <div style="overflow-x:auto"><table id="tabla-cohortes"><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Cuarentena de calidad</h2>
+    <div class="filtros" style="margin-bottom:8px">
+      <label>Dimensión
+        <select id="dimension">
+          <option value="">Todas</option>
+          <option>completitud</option><option>unicidad</option><option>consistencia</option>
+          <option>validez</option><option>oportunidad</option>
+        </select>
+      </label>
+      <button id="cuar-filtrar" class="secundario">Filtrar</button>
+    </div>
+    <table id="tabla-cuarentena"><thead><tr><th>Tabla</th><th>Clave</th><th class="num">Fila</th><th>Dimensión</th><th>Regla</th><th>Motivo</th></tr></thead><tbody></tbody></table>
+    <div class="pag">
+      <button id="prev" class="secundario">Anterior</button>
+      <span id="pag-info"></span>
+      <button id="next" class="secundario">Siguiente</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const CANAL_COLORES = ["#2563eb", "#15803d", "#b45309"];
+  const fmtCLP = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
+  const fmtNum = new Intl.NumberFormat("es-CL");
+  const dinero = (texto) => (texto === null || texto === undefined) ? "–" : fmtCLP.format(Number(texto));
+  const porcentaje = (n) => (n === null || n === undefined) ? "–" : `${Number(n).toFixed(2)} %`;
+  const estado = document.getElementById("estado");
+  const graficos = {};
+
+  function setEstado(texto, error = false) {
+    estado.textContent = texto;
+    estado.className = "estado" + (error ? " error" : "");
+  }
+
+  async function api(ruta) {
+    const r = await fetch(ruta, { headers: { "Accept": "application/json" } });
+    if (!r.ok) {
+      const detalle = await r.json().catch(() => ({}));
+      throw new Error(typeof detalle.detail === "string" ? detalle.detail : `HTTP ${r.status}`);
+    }
+    return r.json();
+  }
+
+  function parametrosFiltro() {
+    const p = new URLSearchParams();
+    const d = document.getElementById("desde").value, h = document.getElementById("hasta").value;
+    const c = document.getElementById("canal").value;
+    if (d) p.set("desde", d);
+    if (h) p.set("hasta", h);
+    if (c) p.set("canal", c);
+    return p.toString();
+  }
+
+  function grafico(id, config) {
+    if (graficos[id]) graficos[id].destroy();
+    graficos[id] = new Chart(document.getElementById(id), config);
+  }
+
+  async function cargarResumen() {
+    const qs = parametrosFiltro();
+    const r = await api(`/api/resumen${qs ? "?" + qs : ""}`);
+    document.getElementById("kpi-ingresos").textContent = dinero(r.ingresos);
+    document.getElementById("kpi-transacciones").textContent = fmtNum.format(r.transacciones);
+    document.getElementById("kpi-ticket").textContent = dinero(r.ticket_promedio);
+    document.getElementById("kpi-clientes").textContent = fmtNum.format(r.clientes_unicos);
+    document.getElementById("lote").textContent = `Lote ${r.lote}`;
+    grafico("grafico-canal", {
+      type: "bar",
+      data: { labels: r.por_canal.map(x => x.canal),
+              datasets: [{ label: "Ingresos (CLP)", data: r.por_canal.map(x => Number(x.ingresos)),
+                           backgroundColor: CANAL_COLORES }] },
+      options: { plugins: { legend: { display: false } },
+                 scales: { y: { beginAtZero: true }, x: { ticks: { autoSkip: false } } } },
+    });
+    grafico("grafico-serie", {
+      type: "line",
+      data: { labels: r.serie_diaria.map(x => x.fecha),
+              datasets: [{ label: "Ingresos diarios", data: r.serie_diaria.map(x => Number(x.ingresos)),
+                           borderColor: "#2563eb", pointRadius: 0, tension: .25 }] },
+      options: { plugins: { legend: { display: false } } },
+    });
+  }
+
+  async function cargarCalidad() {
+    const c = await api("/api/calidad");
+    document.getElementById("kpi-calidad").textContent = porcentaje(c.score_global_pct);
+    grafico("grafico-calidad", {
+      type: "bar",
+      data: { labels: c.dimensiones.map(d => d.dimension),
+              datasets: [{ label: "% válido", data: c.dimensiones.map(d => d.score_pct),
+                           backgroundColor: "#15803d" }] },
+      options: { scales: { y: { min: 90, max: 100 } }, plugins: { legend: { display: false } } },
+    });
+  }
+
+  async function cargarRFM() {
+    const r = await api("/api/clientes/rfm?limit=1");
+    grafico("grafico-rfm", {
+      type: "doughnut",
+      data: { labels: r.resumen_segmentos.map(s => s.segmento),
+              datasets: [{ data: r.resumen_segmentos.map(s => s.clientes),
+                           backgroundColor: ["#15803d", "#2563eb", "#b45309", "#b91c1c", "#7c3aed"] }] },
+    });
+  }
+
+  async function cargarOmnicanal() {
+    const r = await api("/api/clientes/omnicanal");
+    const cuerpo = document.querySelector("#tabla-omni tbody");
+    cuerpo.innerHTML = r.segmentos_canales.map(s => `
+      <tr><td>${s.canales_usados}</td><td class="num">${fmtNum.format(s.total_clientes)}</td>
+          <td class="num">${dinero(s.ticket_promedio)}</td>
+          <td class="num">${s.lift_vs_monocanal_pct.toFixed(2)} %</td></tr>`).join("");
+  }
+
+  async function cargarCohortes() {
+    const r = await api("/api/clientes/cohortes");
+    const meses = [0, 1, 2, 3, 6, 11];
+    const cohortes = [...new Set(r.cohortes.map(c => c.cohorte_mes))];
+    const filas = cohortes.map(m => {
+      const celdas = meses.map(k => {
+        const c = r.cohortes.find(x => x.cohorte_mes === m && x.mes_relativo === k);
+        return `<td class="num">${c ? c.tasa_retencion_pct.toFixed(1) + " %" : "–"}</td>`;
+      }).join("");
+      const base = r.cohortes.find(x => x.cohorte_mes === m);
+      return `<tr><td>${m}</td><td class="num">${base ? fmtNum.format(base.clientes_cohorte) : "–"}</td>${celdas}</tr>`;
+    }).join("");
+    document.querySelector("#tabla-cohortes tbody").innerHTML =
+      `<tr><th>Cohorte</th><th class="num">Clientes</th>${meses.map(k => `<th class="num">M+${k}</th>`).join("")}</tr>` + filas;
+  }
+
+  async function cargarAlertas() {
+    const r = await api("/api/alertas" + (document.getElementById("canal").value
+      ? "?canal=" + document.getElementById("canal").value : ""));
+    const cuerpo = document.querySelector("#tabla-alertas tbody");
+    document.getElementById("alertas-vacias").hidden = r.alertas.length > 0;
+    cuerpo.innerHTML = r.alertas.slice(0, 15).map(a => `
+      <tr><td>${a.fecha}</td><td>${a.canal}</td><td>${a.direccion === "pico" ? "Pico" : "Caída"}</td>
+          <td class="num">${a.z_score.toFixed(2)}</td>
+          <td class="${a.severidad === "alta" ? "sev-alta" : "sev-media"}">${a.severidad}</td></tr>`).join("");
+  }
+
+  let pagina = 0;
+  const TAMANO = 25;
+  async function cargarCuarentena() {
+    const dim = document.getElementById("dimension").value;
+    const qs = new URLSearchParams({ limit: TAMANO, offset: pagina * TAMANO });
+    if (dim) qs.set("dimension", dim);
+    const r = await api(`/api/calidad/cuarentena?${qs}`);
+    const cuerpo = document.querySelector("#tabla-cuarentena tbody");
+    cuerpo.innerHTML = r.items.map(i => `
+      <tr><td>${i.tabla}</td><td>${i.clave}</td><td class="num">${i.bronze_row_id}</td>
+          <td>${i.dimension}</td><td>${i.regla_fallida}</td><td>${i.motivo_legible}</td></tr>`).join("")
+      || `<tr><td colspan="6" class="vacio">Sin filas en cuarentena para este filtro.</td></tr>`;
+    const desde = r.total ? pagina * TAMANO + 1 : 0;
+    const hasta = Math.min((pagina + 1) * TAMANO, r.total);
+    document.getElementById("pag-info").textContent = `${desde}–${hasta} de ${fmtNum.format(r.total)}`;
+    document.getElementById("prev").disabled = pagina === 0;
+    document.getElementById("next").disabled = (pagina + 1) * TAMANO >= r.total;
+  }
+
+  async function cargarTodo() {
+    setEstado("Actualizando…");
+    try {
+      await Promise.all([cargarResumen(), cargarCalidad(), cargarRFM(), cargarOmnicanal(),
+                         cargarCohortes(), cargarAlertas(), cargarCuarentena()]);
+      setEstado("Datos actualizados desde la API.");
+    } catch (e) {
+      setEstado("No se pudieron cargar los datos: " + e.message, true);
+    }
+  }
+
+  document.getElementById("aplicar").addEventListener("click", () => { pagina = 0; cargarTodo(); });
+  document.getElementById("cuar-filtrar").addEventListener("click", () => { pagina = 0; cargarCuarentena(); });
+  document.getElementById("prev").addEventListener("click", () => { pagina--; cargarCuarentena(); });
+  document.getElementById("next").addEventListener("click", () => { pagina++; cargarCuarentena(); });
+  document.getElementById("btn-csv").addEventListener("click", () => {
+    const qs = parametrosFiltro();
+    window.location.href = "/api/exportes/reporte.csv" + (qs ? "?" + qs : "");
+  });
+  cargarTodo();
+})();
+</script>
+</body>
+</html>
