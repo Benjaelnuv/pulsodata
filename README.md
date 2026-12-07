@@ -1,5 +1,10 @@
 # PulsoData
 
+![Estado](https://img.shields.io/badge/Estado-WIP%20%7C%20En%20desarrollo-D97706?style=for-the-badge)
+
+> [!WARNING]
+> **Proyecto en desarrollo (Work in Progress — WIP):** prototipo experimental en construcción activa, aún no apto para uso en producción. Algunas funcionalidades, migraciones y flujos de sincronización están sujetos a cambios o refactorización.
+
 Plataforma de **ingeniería de datos, calidad de datos y customer analytics omnicanal** para una operación
 chilena de retail, e-commerce y billetera digital. Procesa transacciones con arquitectura **Medallion**
 (Bronze → Silver → Gold), valida la calidad en cinco dimensiones con cuarentena y conciliación exacta,
